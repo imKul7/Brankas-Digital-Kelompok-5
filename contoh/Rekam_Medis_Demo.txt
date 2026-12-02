@@ -1,0 +1,5 @@
+REKAM MEDIS — DATA FIKTIF UNTUK DEMONSTRASI
+Kode pasien: DEMO-001
+Nama: Pasien Contoh
+Keluhan: Pemeriksaan rutin
+Catatan: Tidak berisi informasi pasien sebenarnya.

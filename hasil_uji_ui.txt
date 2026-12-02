@@ -1,0 +1,1 @@
+PASS: setup, import, ekspor identik, ciphertext, backup, lock, password salah, buka ulang, tamper, auto-lock.

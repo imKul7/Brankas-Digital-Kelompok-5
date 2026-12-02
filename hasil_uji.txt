@@ -1,0 +1,21 @@
+test_01_round_trip (test_brankas.CryptoTests.test_01_round_trip) ... ok
+test_02_wrong_password (test_brankas.CryptoTests.test_02_wrong_password) ... ok
+test_03_ciphertext_tamper (test_brankas.CryptoTests.test_03_ciphertext_tamper) ... ok
+test_04_tag_tamper (test_brankas.CryptoTests.test_04_tag_tamper) ... ok
+test_05_header_tamper (test_brankas.CryptoTests.test_05_header_tamper) ... ok
+test_06_fresh_salt_nonce (test_brankas.CryptoTests.test_06_fresh_salt_nonce) ... ok
+test_07_no_plaintext (test_brankas.CryptoTests.test_07_no_plaintext) ... ok
+test_08_truncated_file (test_brankas.CryptoTests.test_08_truncated_file) ... ok
+test_09_empty_and_binary (test_brankas.CryptoTests.test_09_empty_and_binary) ... ok
+test_10_vault_persistence_and_lock (test_brankas.CryptoTests.test_10_vault_persistence_and_lock) ... ok
+test_11_file_tamper_in_vault (test_brankas.CryptoTests.test_11_file_tamper_in_vault) ... ok
+test_12_benchmark (test_brankas.CryptoTests.test_12_benchmark) ... 
+BENCHMARK 1024 byte: enkripsi 88.8 ms; dekripsi 75.8 ms (termasuk KDF)
+
+BENCHMARK 1048576 byte: enkripsi 94.0 ms; dekripsi 75.5 ms (termasuk KDF)
+ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 2.685s
+
+OK
