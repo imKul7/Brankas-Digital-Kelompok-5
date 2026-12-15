@@ -1,5 +1,5 @@
 # Brankas Dokumen Digital — Kelompok 5
-Proyek Kriptografi | Studi kasus 1 | Versi demonstrasi 1.0
+Proyek Kriptografi | Studi kasus 1 | Versi 2.0 (Premium Secure Workspace)
 
 ## Menjalankan di Windows
 1. Ekstrak seluruh ZIP ke folder biasa (jangan jalankan dari dalam ZIP).
@@ -32,10 +32,12 @@ Klik UJI.bat setelah MULAI.bat, atau `python -m unittest -v test_brankas`. Hasil
 - Python tidak menjamin penghapusan aman password/plaintext dari RAM; tidak melindungi dari malware, pencurian sesi aktif, atau kompromi OS. Belum diaudit untuk rekam medis nyata. Gunakan data fiktif saja.
 
 ## Struktur
-app.py — tampilan desktop dan alur pengguna
-brankas.py — format, derivasi kunci, enkripsi/dekripsi, penyimpanan
-MULAI.bat — peluncur Windows
-UJI.bat / test_brankas.py — uji otomatis
+app.py — tampilan desktop v2.0 (CustomTkinter, Light/Dark mode, alur pengguna)
+ui/ — token tema, mesin animasi berbasis `after()`, komponen UI & dialog
+brankas.py — format, derivasi kunci, enkripsi/dekripsi, penyimpanan (inti kriptografi)
+MULAI.bat — peluncur Windows & deteksi dependensi otomatis
+UJI.bat / test_brankas.py — 12 uji otomatis kriptografi
+test_ui_regression.py / smoke_ui.py — uji regresi dan smoke UI otomatis
 hasil_uji.txt / hasil_uji_ui.txt — bukti pengujian
 contoh/ — dokumen fiktif
-bukti/ — screenshot aplikasi
+bukti/ — screenshot aplikasi (v1.0 & v2.0 Light/Dark)

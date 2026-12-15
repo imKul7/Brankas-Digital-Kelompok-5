@@ -1,2 +1,3 @@
 cryptography>=44,<48
 argon2-cffi>=23.1,<26
+customtkinter>=5.2.2,<6
