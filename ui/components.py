@@ -91,6 +91,107 @@ class ThemeToggleButton(ctk.CTkFrame):
         self._draw_icon(base)
 
 
+class AudioControlPill(ctk.CTkFrame):
+    """Compact header audio toggle (vector speaker icon) + volume slider (0-100%)."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        palette: Dict[str, str],
+        enabled: bool,
+        volume: float,
+        on_toggle: Callable[[], None],
+        on_volume: Callable[[float], None],
+    ) -> None:
+        super().__init__(
+            parent,
+            fg_color=palette['header_btn_bg'],
+            border_color=palette['header_btn_hover'],
+            border_width=1,
+            corner_radius=9,
+            height=32,
+        )
+        self._palette = palette
+        self._enabled = bool(enabled)
+        self._volume = max(0.0, min(1.0, float(volume)))
+        self._on_toggle = on_toggle
+        self._on_volume = on_volume
+
+        self._canvas = tk.Canvas(
+            self,
+            width=18,
+            height=18,
+            bg=palette['header_btn_bg'],
+            highlightthickness=0,
+            bd=0,
+            cursor='hand2',
+        )
+        self._canvas.pack(side='left', padx=(8, 4), pady=6)
+        self._canvas.bind('<Button-1>', lambda _e: self._on_toggle())
+
+        self._slider = ctk.CTkSlider(
+            self,
+            from_=0.0,
+            to=1.0,
+            width=58,
+            height=14,
+            bg_color=palette['header_btn_bg'],
+            button_length=8,
+            button_corner_radius=4,
+            fg_color=palette['border'],
+            progress_color=palette['primary'],
+            button_color='#E2E8F0',
+            button_hover_color='#FFFFFF',
+            command=self._handle_slide,
+        )
+        self._slider.set(self._volume if self._enabled else 0.0)
+        self._slider.pack(side='left', padx=(2, 4))
+
+        self._pct = ctk.CTkLabel(
+            self,
+            text=self._pct_text(),
+            text_color=palette['header_muted'] if not self._enabled or self._volume <= 0.0 else palette['header_fg'],
+            font=(FONT_UI, 10, 'bold'),
+            width=30,
+            anchor='e',
+            cursor='hand2',
+        )
+        self._pct.pack(side='left', padx=(0, 8))
+        self._pct.bind('<Button-1>', lambda _e: self._on_toggle())
+
+        self._draw_speaker()
+
+    def _pct_text(self) -> str:
+        if not self._enabled or self._volume <= 0.0:
+            return 'OFF'
+        return f'{int(round(self._volume * 100))}%'
+
+    def _handle_slide(self, value: float) -> None:
+        self._volume = max(0.0, min(1.0, float(value)))
+        self._enabled = self._volume > 0.0
+        self._pct.configure(
+            text=self._pct_text(),
+            text_color=self._palette['header_muted'] if not self._enabled else self._palette['header_fg'],
+        )
+        self._draw_speaker()
+        self._on_volume(self._volume)
+
+    def _draw_speaker(self) -> None:
+        c = self._canvas
+        c.delete('all')
+        muted = (not self._enabled) or self._volume <= 0.0
+        col = self._palette['header_muted'] if muted else '#60A5FA'
+        # Speaker cone
+        c.create_polygon(2, 6.5, 6, 6.5, 10, 3, 10, 15, 6, 11.5, 2, 11.5, fill=col, outline='')
+        if muted:
+            c.create_line(12.5, 6, 16.5, 12, fill='#F87171', width=1.6, capstyle='round')
+            c.create_line(16.5, 6, 12.5, 12, fill='#F87171', width=1.6, capstyle='round')
+        else:
+            c.create_arc(9, 5.5, 14, 12.5, start=-45, extent=90, style='arc', outline=col, width=1.5)
+            if self._volume >= 0.45:
+                c.create_arc(10, 3.5, 17, 14.5, start=-45, extent=90, style='arc', outline=col, width=1.4)
+
+
 class PasswordField(ctk.CTkFrame):
     """Modern password input with smooth focus border animation and show/hide toggle."""
 
@@ -103,6 +204,7 @@ class PasswordField(ctk.CTkFrame):
         reduce_motion: bool = False,
         on_change: Optional[Callable[[str], None]] = None,
         on_submit: Optional[Callable[[], None]] = None,
+        on_focus: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(
             parent,
@@ -120,6 +222,7 @@ class PasswordField(ctk.CTkFrame):
         self._focused = False
         self._has_error = False
         self._on_change = on_change
+        self._on_focus = on_focus
 
         self._var = tk.StringVar()
         if on_change:
@@ -203,6 +306,8 @@ class PasswordField(ctk.CTkFrame):
 
     def _on_focus_in(self, _event=None) -> None:
         self._focused = True
+        if self._on_focus:
+            self._on_focus()
         start = self._palette['danger'] if self._has_error else self._palette['input_border']
         end = self._palette['danger'] if self._has_error else self._palette['input_focus']
         animate_border(self._timers, self, start, end, 150, self._reduce_motion)
@@ -467,9 +572,10 @@ class DocumentTable(ctk.CTkFrame):
             self._render()
 
     def select_by_id(self, item_id: Optional[str]) -> None:
+        changed = item_id != self._selected_id
         self._selected_id = item_id
         self._update_row_styles()
-        if self._on_select:
+        if changed and self._on_select:
             self._on_select(self.selected_item)
 
     def select_index(self, index: int) -> None:
@@ -722,8 +828,10 @@ class CiphertextModal(ctk.CTkToplevel):
         hex_lines: List[str],
         total_bytes: int,
         reduce_motion: bool = False,
+        on_close: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent)
+        self._on_close = on_close
         self.title('Pratinjau Ciphertext — AES-256-GCM')
         self.geometry('760x430')
         self.minsize(620, 360)
@@ -809,11 +917,17 @@ class CiphertextModal(ctk.CTkToplevel):
             hover_color=palette['primary_hover'],
             text_color=palette['primary_fg'],
             font=(FONT_UI, 11, 'bold'),
-            command=self.destroy,
+            command=self._close,
         ).pack(side='left')
 
-        self.bind('<Escape>', lambda _e: self.destroy())
+        self.bind('<Escape>', lambda _e: self._close())
+        self.protocol('WM_DELETE_WINDOW', self._close)
         self._reveal_lines(hex_lines, reduce_motion)
+
+    def _close(self) -> None:
+        if self._on_close:
+            self._on_close()
+        self.destroy()
 
     def _copy_hex(self) -> None:
         self.clipboard_clear()

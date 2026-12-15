@@ -131,8 +131,13 @@ def _prefs_path() -> Path:
 
 
 def load_prefs(path: Path | None = None) -> Dict[str, object]:
-    """Load non-sensitive UI preferences (theme and reduce_motion only)."""
-    defaults: Dict[str, object] = {'theme': 'light', 'reduce_motion': False}
+    """Load non-sensitive UI & audio preferences (never passwords or vault paths)."""
+    defaults: Dict[str, object] = {
+        'theme': 'light',
+        'reduce_motion': False,
+        'sound_enabled': True,
+        'sound_volume': 0.28,
+    }
     target = path or _prefs_path()
     try:
         if target.is_file():
@@ -143,17 +148,30 @@ def load_prefs(path: Path | None = None) -> Dict[str, object]:
                     defaults['theme'] = theme
                 if isinstance(raw.get('reduce_motion'), bool):
                     defaults['reduce_motion'] = raw['reduce_motion']
+                if isinstance(raw.get('sound_enabled'), bool):
+                    defaults['sound_enabled'] = raw['sound_enabled']
+                vol = raw.get('sound_volume')
+                if isinstance(vol, (int, float)) and not isinstance(vol, bool):
+                    defaults['sound_volume'] = max(0.0, min(1.0, float(vol)))
     except (OSError, ValueError, TypeError):
         pass
     return defaults
 
 
-def save_prefs(theme: str, reduce_motion: bool, path: Path | None = None) -> None:
-    """Persist only non-sensitive UI preferences (never passwords or vault paths)."""
+def save_prefs(
+    theme: str,
+    reduce_motion: bool,
+    path: Path | None = None,
+    sound_enabled: bool = True,
+    sound_volume: float = 0.28,
+) -> None:
+    """Persist only non-sensitive UI & audio preferences (never passwords or vault paths)."""
     target = path or _prefs_path()
     payload = {
         'theme': 'dark' if theme == 'dark' else 'light',
         'reduce_motion': bool(reduce_motion),
+        'sound_enabled': bool(sound_enabled),
+        'sound_volume': round(max(0.0, min(1.0, float(sound_volume))), 3),
     }
     try:
         target.parent.mkdir(parents=True, exist_ok=True)

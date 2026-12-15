@@ -22,7 +22,12 @@ Master password + salt acak 16 byte -> Argon2id (64 MiB, 3 iterasi, 4 jalur) -> 
 Nama asli dan isi file dikemas -> AES-256-GCM dengan nonce acak 12 byte -> ciphertext dan tag 16 byte. Header teknis (versi, parameter, salt, nonce) adalah AAD. Setiap enkripsi memakai salt dan nonce baru. Kunci dan password tidak ditulis ke disk/log oleh aplikasi. Pemeriksa password adalah pesan tetap yang terenkripsi; bukan password itu sendiri. Tag diverifikasi sebelum data dikembalikan oleh pustaka AESGCM.
 
 ## Pengujian
-Klik UJI.bat setelah MULAI.bat, atau `python -m unittest -v test_brankas`. Hasil pengujian awal ada di hasil_uji.txt. Pengujian UI dengan dialog simulasi pada Linux/Xvfb ada di hasil_uji_ui.txt; skrip smoke_ui.py opsional (memerlukan Pillow dan display). Tangkapan layar aktual ada dalam folder bukti. Pengujian Windows fisik belum dilakukan. Waktu benchmark mencakup derivasi kunci, bukan I/O; hasil pada laptop lain dapat berbeda.
+Klik UJI.bat setelah MULAI.bat, atau jalankan `python -m unittest -v test_brankas test_ui_regression test_audio`. Skrip `smoke_ui.py` menjalankan uji UI end-to-end dengan dialog simulasi dan mengambil tangkapan layar aktual ke folder `bukti/`. Waktu benchmark mencakup derivasi kunci Argon2id, bukan I/O; hasil pada laptop lain dapat berbeda.
+
+## Fitur UI/UX & Cyber Audio (v2.0)
+- **Premium Secure Workspace:** Dibangun dengan CustomTkinter, Light Mode & Dark Mode (toggle matahari/bulan), logo perisai+gembok orisinal, ambient lighting halus pada layar login, animasi berbasis `after()` dengan opsi **Gerak: Minimal** (Reduce Motion), dan pratinjau ciphertext terstruktur (hex + ASCII).
+- **Cyber Audio Experience:** Sound effects futuristik ringan dan non-blocking menggunakan `pygame.mixer` (`ui/audio.py`) dengan kontrol speaker ON/OFF dan volume 0–100% (default 28%) pada header. Preferensi audio/tema/gerak disimpan terpisah tanpa pernah menyimpan password. Jika perangkat audio tidak tersedia, aplikasi tetap berjalan normal tanpa suara.
+- **Lisensi Aset Audio:** Seluruh 18 file WAV di `assets/sounds/` merupakan sintesis prosedural orisinal berlisensi **CC0 1.0 Universal** (lihat `assets/sounds/LICENSES.md`). Seluruh aset bekerja 100% offline.
 
 ## Batasan dan keamanan
 - Prototipe untuk demonstrasi akademik, satu brankas dan satu pengguna, maksimal 20 MiB per dokumen. Semua format berkas didukung sebagai byte; untuk membaca PDF/Word, ekspor lalu buka dengan aplikasi yang sesuai.
@@ -33,11 +38,12 @@ Klik UJI.bat setelah MULAI.bat, atau `python -m unittest -v test_brankas`. Hasil
 
 ## Struktur
 app.py — tampilan desktop v2.0 (CustomTkinter, Light/Dark mode, alur pengguna)
-ui/ — token tema, mesin animasi berbasis `after()`, komponen UI & dialog
+ui/ — token tema, mesin animasi berbasis `after()`, AudioManager (`ui/audio.py`), komponen UI & dialog
+assets/sounds/ — 18 sound effects WAV offline (CC0 1.0) & `LICENSES.md`
 brankas.py — format, derivasi kunci, enkripsi/dekripsi, penyimpanan (inti kriptografi)
 MULAI.bat — peluncur Windows & deteksi dependensi otomatis
 UJI.bat / test_brankas.py — 12 uji otomatis kriptografi
-test_ui_regression.py / smoke_ui.py — uji regresi dan smoke UI otomatis
+test_ui_regression.py / test_audio.py / smoke_ui.py — uji regresi UI, audio, dan smoke test otomatis
 hasil_uji.txt / hasil_uji_ui.txt — bukti pengujian
 contoh/ — dokumen fiktif
 bukti/ — screenshot aplikasi (v1.0 & v2.0 Light/Dark)

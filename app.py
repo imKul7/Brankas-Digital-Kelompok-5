@@ -15,7 +15,9 @@ from typing import Dict, List, Optional
 import customtkinter as ctk
 
 from brankas import HEADER, MAX_BLOB, Vault, VaultError, atomic_write, read_bounded
+from ui.audio import AudioManager
 from ui.components import (
+    AudioControlPill,
     CiphertextModal,
     ConfirmExportDialog,
     DocumentTable,
@@ -50,6 +52,7 @@ class App:
         root: tk.Tk | ctk.CTk,
         vault_path: Optional[Path | str] = None,
         prefs_path: Optional[Path] = None,
+        audio_manager: Optional[AudioManager] = None,
     ) -> None:
         self.root = root
         self.vault = Vault(vault_path or BASE / 'brankas')
@@ -57,7 +60,13 @@ class App:
         prefs = load_prefs(prefs_path)
         self.theme_mode: str = str(prefs.get('theme', 'light'))
         self.reduce_motion: bool = bool(prefs.get('reduce_motion', False))
+        self.sound_enabled: bool = bool(prefs.get('sound_enabled', True))
+        self.sound_volume: float = float(prefs.get('sound_volume', 0.28))
         self.palette: Dict[str, str] = get_palette(self.theme_mode)
+        self.audio: AudioManager = audio_manager if audio_manager is not None else AudioManager(
+            enabled=self.sound_enabled,
+            volume=self.sound_volume,
+        )
 
         ctk.set_appearance_mode(self.theme_mode)
         ctk.set_default_color_theme('blue')
@@ -106,6 +115,7 @@ class App:
         self._schedule_timeout()
         self._schedule_queue_poll()
         self.screen_lock()
+        self._timers.after(140, lambda: self.audio.play('startup'))
 
     # ------------------------------------------------------------------
     # Lifecycle, activity & auto-lock
@@ -124,7 +134,7 @@ class App:
     def timeout(self) -> None:
         self._auto_lock_tid = None
         if self.vault.unlocked and time.monotonic() - self.last_activity > AUTO_LOCK_SECONDS:
-            self.lock(reason='Brankas dikunci otomatis karena tidak ada aktivitas.')
+            self.lock(reason='Brankas dikunci otomatis karena tidak ada aktivitas.', auto=True)
         try:
             if self.root.winfo_exists():
                 self._schedule_timeout()
@@ -176,6 +186,7 @@ class App:
                 pass
             self._auto_lock_tid = None
         self._toast.clear()
+        self.audio.shutdown()
         self.vault.lock()
         try:
             self.root.destroy()
@@ -189,6 +200,59 @@ class App:
     # ------------------------------------------------------------------
     # Theme & motion toggles
     # ------------------------------------------------------------------
+    def _save_all_prefs(self) -> None:
+        save_prefs(
+            self.theme_mode,
+            self.reduce_motion,
+            self._prefs_path,
+            sound_enabled=self.sound_enabled,
+            sound_volume=self.sound_volume,
+        )
+
+    def _notify(
+        self,
+        title: str,
+        message: str = '',
+        kind: str = 'info',
+        duration_ms: int = 3800,
+        sound_cue: Optional[str] = None,
+        silent: bool = False,
+    ) -> None:
+        """Show toast notification with at most one coordinated sound cue."""
+        self._toast.show(title, message, kind=kind, duration_ms=duration_ms)
+        if silent:
+            return
+        if sound_cue:
+            self.audio.play(sound_cue)
+        elif kind == 'success':
+            self.audio.play('notification_success')
+        elif kind == 'warning':
+            self.audio.play('notification_warning')
+        elif kind == 'error':
+            self.audio.play('notification_error')
+
+    def toggle_sound(self) -> None:
+        self.sound_enabled = not self.sound_enabled
+        if self.sound_enabled and self.sound_volume <= 0.0:
+            self.sound_volume = 0.28
+            self.audio.set_volume(self.sound_volume)
+        self.audio.set_enabled(self.sound_enabled)
+        self._save_all_prefs()
+        if self.sound_enabled:
+            self.audio.play('theme_switch')
+        if self.vault.unlocked:
+            self.dashboard(use_cache=True)
+        else:
+            self.screen_lock()
+
+    def set_sound_volume(self, volume: float) -> None:
+        v = max(0.0, min(1.0, float(volume)))
+        self.sound_volume = v
+        self.sound_enabled = v > 0.0
+        self.audio.set_volume(v)
+        self.audio.set_enabled(self.sound_enabled)
+        self._save_all_prefs()
+
     def toggle_theme(self) -> None:
         self.set_theme('dark' if self.theme_mode == 'light' else 'light')
 
@@ -199,9 +263,10 @@ class App:
         self.theme_mode = new_mode
         self.palette = get_palette(self.theme_mode)
         ctk.set_appearance_mode(self.theme_mode)
-        save_prefs(self.theme_mode, self.reduce_motion, self._prefs_path)
+        self._save_all_prefs()
         self._toast.configure(self.palette, self.reduce_motion)
         self.root.configure(bg=self.palette['bg'])
+        self.audio.play('theme_switch')
         if self.vault.unlocked:
             self.dashboard(use_cache=True)
         else:
@@ -209,8 +274,9 @@ class App:
 
     def toggle_reduce_motion(self) -> None:
         self.reduce_motion = not self.reduce_motion
-        save_prefs(self.theme_mode, self.reduce_motion, self._prefs_path)
+        self._save_all_prefs()
         self._toast.configure(self.palette, self.reduce_motion)
+        self.audio.play('theme_switch')
         if self.lock_icon is not None and self.lock_icon.winfo_exists():
             self.lock_icon.set_reduce_motion(self.reduce_motion)
         if self.vault.unlocked:
@@ -218,7 +284,7 @@ class App:
         else:
             self.screen_lock()
         label = 'Animasi dikurangi aktif' if self.reduce_motion else 'Animasi halus aktif'
-        self._toast.show('Preferensi Gerak', label, kind='info', duration_ms=2200)
+        self._notify('Preferensi Gerak', label, kind='info', duration_ms=2200, silent=True)
 
     # ------------------------------------------------------------------
     # Shared shell (header + footer)
@@ -285,6 +351,15 @@ class App:
             padx=12,
             pady=4,
         ).pack(side='left', padx=(0, 10))
+
+        AudioControlPill(
+            right,
+            palette=p,
+            enabled=self.sound_enabled,
+            volume=self.sound_volume,
+            on_toggle=self.toggle_sound,
+            on_volume=self.set_sound_volume,
+        ).pack(side='left', padx=(0, 8))
 
         motion_text = 'Gerak: Minimal' if self.reduce_motion else 'Gerak: Halus'
         ctk.CTkButton(
@@ -433,6 +508,7 @@ class App:
             reduce_motion=self.reduce_motion,
             on_change=(self._on_setup_password_change if setup else self._clear_auth_error),
             on_submit=self._submit_auth,
+            on_focus=lambda: self.audio.play('focus'),
         )
         self.pw_field.pack(fill='x', pady=(0, 10))
 
@@ -501,6 +577,7 @@ class App:
                 reduce_motion=self.reduce_motion,
                 on_change=self._on_setup_password_change,
                 on_submit=self._submit_auth,
+                on_focus=lambda: self.audio.play('focus'),
             )
             self.confirm_field.pack(fill='x', pady=(0, 12))
 
@@ -630,16 +707,20 @@ class App:
         pw = self.pw_field.get()
 
         if not pw:
+            self.audio.play('access_denied')
             self._show_auth_error('Master password wajib diisi.')
             return
         if setup:
             if len(pw) < 12:
+                self.audio.play('access_denied')
                 self._show_auth_error('Gunakan master password minimal 12 karakter.')
                 return
             if self.confirm_field is not None and pw != self.confirm_field.get():
+                self.audio.play('access_denied')
                 self._show_auth_error('Konfirmasi master password tidak sama.', confirm_only=True)
                 return
 
+        self.audio.play('click')
         self._set_auth_loading(
             True,
             'Menyiapkan kunci Argon2id dan brankas...' if setup else 'Memverifikasi master password (Argon2id)...',
@@ -664,11 +745,13 @@ class App:
                     return
                 self._set_auth_loading(False)
                 if err is not None:
+                    self.audio.play('access_denied')
                     self._show_auth_error(err)
                     if self.pw_field is not None:
                         self._timers.after(25, lambda: self.pw_field.focus_input() if self.pw_field and self.pw_field.winfo_exists() else None)
                     return
                 self.activity()
+                self.audio.play('unlock_success')
                 if self.lock_icon is not None:
                     self.lock_icon.set_state('unlocked', on_complete=self._enter_dashboard_after_auth)
                 else:
@@ -681,6 +764,7 @@ class App:
     def _enter_dashboard_after_auth(self) -> None:
         if not self.vault.unlocked or not self.root.winfo_exists():
             return
+        self.audio.play('transition')
         self.dashboard(use_cache=False)
 
     # ------------------------------------------------------------------
@@ -837,11 +921,13 @@ class App:
             hover_color=p['secondary_hover'],
             text_color=p['secondary_fg'],
             font=(FONT_UI, 11, 'bold'),
-            command=self.refresh,
+            command=lambda: self.refresh(notify=True),
         )
         btn_refresh.pack(side='left')
 
         self.action_buttons = [btn_add, btn_export, btn_cipher, btn_backup, btn_refresh]
+        for btn in (*self.action_buttons, lock_btn):
+            btn.bind('<Enter>', lambda _e: self.audio.play('hover'), add='+')
 
         # Local search box on the right side of toolbar (no textvariable so placeholder renders)
         search_wrap = ctk.CTkFrame(toolbar, fg_color='transparent')
@@ -866,6 +952,7 @@ class App:
         self.table = DocumentTable(
             workspace,
             palette=p,
+            on_select=lambda item: self.audio.play('click') if item is not None else None,
             on_double_click=lambda _item: self.export(),
             on_add_click=self.add,
             on_clear_search=self._clear_search,
@@ -994,11 +1081,11 @@ class App:
                 self._busy = False
                 self._set_actions_enabled(True)
                 if err is not None:
-                    self._toast.show('Gagal Memuat', err, kind='error')
+                    self._notify('Gagal Memuat', err, kind='error')
                     return
                 self._apply_records_to_ui(items)
                 if notify:
-                    self._toast.show('Daftar Diperbarui', f'{len(items)} dokumen selesai diverifikasi.', kind='info', duration_ms=2400)
+                    self._notify('Daftar Diperbarui', f'{len(items)} dokumen selesai diverifikasi.', kind='success', duration_ms=2400)
 
             self._post_ui(gen, _finish)
 
@@ -1006,17 +1093,19 @@ class App:
 
     def _selected_path(self) -> Optional[Path]:
         if self.table is None or self.table.selected_path is None:
-            self._toast.show('Pilih Dokumen', 'Pilih satu dokumen pada daftar terlebih dahulu.', kind='warning')
+            self._notify('Pilih Dokumen', 'Pilih satu dokumen pada daftar terlebih dahulu.', kind='warning')
             return None
         return self.table.selected_path
 
     def add(self) -> None:
         if not self.vault.unlocked or self._busy:
             return
+        self.audio.play('click')
         path = filedialog.askopenfilename(parent=self.root, title='Pilih dokumen untuk dienkripsi')
         if not path or not self.vault.unlocked:
             return
 
+        self.audio.play('encryption_start')
         self._busy = True
         self._set_actions_enabled(False)
         if self.table is not None:
@@ -1041,13 +1130,14 @@ class App:
                 if err is not None:
                     if self.table is not None:
                         self.table.set_loading(False)
-                    self._toast.show('Gagal Menyimpan', err, kind='error', duration_ms=4800)
+                    self._notify('Gagal Menyimpan', err, kind='warning', duration_ms=4800)
                     return
-                self._toast.show(
+                self._notify(
                     'Enkripsi Berhasil',
                     f'Dokumen tersimpan terenkripsi ({elapsed_ms:.0f} ms). File asli tetap ada di lokasi semula.',
                     kind='success',
                     duration_ms=4200,
+                    sound_cue='encryption_success',
                 )
                 self.refresh()
 
@@ -1056,6 +1146,7 @@ class App:
         threading.Thread(target=_worker, daemon=True).start()
 
     def _confirm_export(self, doc_name: str) -> bool:
+        self.audio.play('notification_warning')
         dlg = ConfirmExportDialog(self.root, self.palette, doc_name)
         self.root.wait_window(dlg)
         return dlg.result
@@ -1085,11 +1176,12 @@ class App:
                 self._busy = False
                 self._set_actions_enabled(True)
                 if err is not None or result is None:
-                    self._toast.show(
+                    self._notify(
                         'Dokumen Gagal Diverifikasi',
                         err or 'Dokumen gagal dibuka. Kemungkinan berkas rusak atau telah dimodifikasi.',
                         kind='error',
                         duration_ms=5200,
+                        sound_cue='access_denied',
                     )
                     return
 
@@ -1108,14 +1200,15 @@ class App:
                     if self.vault.folder.resolve() in (target_path.resolve(), *target_path.resolve().parents):
                         raise VaultError('Simpan salinan di luar folder brankas.')
                     atomic_write(target_path, data)
-                    self._toast.show(
+                    self._notify(
                         'Dekripsi Berhasil',
                         f'Salinan "{target_path.name}" berhasil disimpan di luar brankas.',
                         kind='success',
                         duration_ms=4200,
+                        sound_cue='decryption_success',
                     )
                 except (VaultError, OSError) as exc:
-                    self._toast.show('Gagal Menyimpan Salinan', str(exc), kind='error', duration_ms=4800)
+                    self._notify('Gagal Menyimpan Salinan', str(exc), kind='error', duration_ms=4800)
                 finally:
                     del data
 
@@ -1142,6 +1235,7 @@ class App:
                 right_hex = ' '.join(f'{b:02x}' for b in chunk[8:]).ljust(23)
                 ascii_col = ''.join(chr(b) if 32 <= b <= 126 else '.' for b in chunk)
                 hex_lines.append(f'0x{i:04x}  |  {left_hex}   {right_hex}  |  {ascii_col}')
+            self.audio.play('ciphertext_open')
             CiphertextModal(
                 self.root,
                 palette=self.palette,
@@ -1150,9 +1244,10 @@ class App:
                 hex_lines=hex_lines,
                 total_bytes=len(blob),
                 reduce_motion=self.reduce_motion,
+                on_close=lambda: self.audio.play('focus'),
             )
         except (VaultError, OSError) as exc:
-            self._toast.show('Gagal Membaca Berkas', str(exc), kind='error')
+            self._notify('Gagal Membaca Berkas', str(exc), kind='error')
 
     def backup(self) -> None:
         if not self.vault.unlocked or self._busy:
@@ -1172,7 +1267,7 @@ class App:
             if self.vault.folder.resolve() in (path.resolve(), *path.resolve().parents):
                 raise VaultError('Pilih lokasi cadangan di luar folder brankas.')
         except (VaultError, OSError) as exc:
-            self._toast.show('Lokasi Cadangan Tidak Valid', str(exc), kind='error')
+            self._notify('Lokasi Cadangan Tidak Valid', str(exc), kind='error')
             return
 
         self._busy = True
@@ -1203,26 +1298,29 @@ class App:
                 self._busy = False
                 self._set_actions_enabled(True)
                 if err is not None:
-                    self._toast.show('Gagal Mencadangkan', err, kind='error', duration_ms=4800)
+                    self._notify('Gagal Mencadangkan', err, kind='error', duration_ms=4800)
                     return
-                self._toast.show(
+                self._notify(
                     'Cadangan Berhasil',
                     f'{count} berkas terenkripsi disimpan ke {path.name}. Simpan di media terpisah.',
                     kind='success',
                     duration_ms=4600,
+                    sound_cue='backup_success',
                 )
 
             self._post_ui(gen, _finish)
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def lock(self, reason: Optional[str] = None) -> None:
+    def lock(self, reason: Optional[str] = None, auto: bool = False) -> None:
         self._session_gen += 1
         self._busy = False
+        self.audio.stop_all()
         self.vault.lock()
         self.screen_lock()
+        self.audio.play('auto_lock' if auto else 'vault_lock')
         if reason:
-            self._toast.show('Brankas Terkunci', reason, kind='info', duration_ms=4200)
+            self._notify('Brankas Terkunci', reason, kind='info', duration_ms=4200, silent=True)
 
 
 def main() -> None:

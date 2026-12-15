@@ -43,9 +43,10 @@ class UILogicTests(unittest.TestCase):
             p = Path(tmp) / 'prefs.json'
             save_prefs('dark', True, p)
             loaded = load_prefs(p)
-            self.assertEqual(loaded, {'theme': 'dark', 'reduce_motion': True})
+            self.assertEqual(loaded['theme'], 'dark')
+            self.assertEqual(loaded['reduce_motion'], True)
             raw = json.loads(p.read_text(encoding='utf-8'))
-            self.assertEqual(set(raw.keys()), {'theme', 'reduce_motion'})
+            self.assertEqual(set(raw.keys()), {'theme', 'reduce_motion', 'sound_enabled', 'sound_volume'})
 
 
 class AppRegressionTests(unittest.TestCase):
