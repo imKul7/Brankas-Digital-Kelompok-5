@@ -2,8 +2,11 @@
 __pycache__/
 *.pyc
 brankas/
+brankas_lama/
 *.k5vault
 *.keycheck
 *.zip
+*.tmp
+.ui_prefs.json
 .env
 .vscode/
