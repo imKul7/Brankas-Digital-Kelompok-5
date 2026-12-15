@@ -30,7 +30,9 @@ class UILogicTests(unittest.TestCase):
         self.assertEqual(estimate_password_strength('')['score'], 0)
         self.assertEqual(estimate_password_strength('abc')['score'], 1)
         self.assertEqual(estimate_password_strength('abcdefghijk')['score'], 2)
-        self.assertGreaterEqual(estimate_password_strength('Demo-Kelompok5!2026')['score'], 4)
+        strong = estimate_password_strength('Demo-Kelompok5!2026')
+        self.assertGreaterEqual(strong['score'], 4)
+        self.assertIn('Estimasi:', str(strong['label']))
 
     def test_lerp_hex_bounds(self):
         self.assertEqual(lerp_hex('#000000', '#ffffff', 0.0), '#000000')

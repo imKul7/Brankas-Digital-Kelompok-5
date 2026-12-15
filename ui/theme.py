@@ -30,6 +30,7 @@ PALETTES: Dict[str, Dict[str, str]] = {
         'primary': '#2563EB',
         'primary_hover': '#1D4ED8',
         'primary_soft': '#EFF6FF',
+        'badge_info_fg': '#1D4ED8',
         'primary_fg': '#FFFFFF',
         'secondary_bg': '#F1F5F9',
         'secondary_hover': '#E2E8F0',
@@ -67,34 +68,35 @@ PALETTES: Dict[str, Dict[str, str]] = {
         'header_btn_hover': '#223352',
         'navy': '#F8FAFC',
         'ink': '#F8FAFC',
-        'ink_secondary': '#CBD5E1',
-        'muted': '#94A3B8',
-        'border': '#1E2D45',
-        'border_strong': '#2C3F5E',
+        'ink_secondary': '#E2E8F0',
+        'muted': '#A8B8CF',
+        'border': '#243550',
+        'border_strong': '#364D73',
         'primary': '#2563EB',
         'primary_hover': '#3B82F6',
         'primary_soft': '#172554',
+        'badge_info_fg': '#93C5FD',
         'primary_fg': '#FFFFFF',
-        'secondary_bg': '#18263D',
-        'secondary_hover': '#233654',
+        'secondary_bg': '#192842',
+        'secondary_hover': '#24385B',
         'secondary_fg': '#F1F5F9',
         'input_bg': '#0D1626',
-        'input_border': '#293B59',
-        'input_focus': '#3B82F6',
+        'input_border': '#2F4366',
+        'input_focus': '#60A5FA',
         'success': '#4ADE80',
-        'success_bg': '#0D2E20',
+        'success_bg': '#0E3323',
         'success_border': '#166534',
-        'danger': '#F87171',
-        'danger_bg': '#35141A',
+        'danger': '#FCA5A5',
+        'danger_bg': '#3B151B',
         'danger_border': '#991B1B',
-        'warning': '#FBBF24',
-        'warning_bg': '#33240C',
+        'warning': '#FCD34D',
+        'warning_bg': '#35260C',
         'warning_border': '#92400E',
         'code_bg': '#09101D',
         'code_fg': '#E2E8F0',
-        'scrollbar': '#293B59',
-        'scrollbar_hover': '#3B5278',
-        'shadow_border': '#1A2942',
+        'scrollbar': '#334B70',
+        'scrollbar_hover': '#4B6794',
+        'shadow_border': '#223452',
     },
 }
 
@@ -175,24 +177,24 @@ def estimate_password_strength(password: str) -> Dict[str, object]:
         color_key = 'muted'
     elif length < 8:
         score = 1
-        label = 'Sangat lemah'
+        label = 'Estimasi: sangat lemah'
         color_key = 'danger'
     elif length < 12:
         score = 2
-        label = 'Kurang panjang (min. 12)'
+        label = 'Estimasi: kurang panjang (min. 12)'
         color_key = 'warning'
     else:
         if length >= 16 and variety >= 3:
             score = 4
-            label = 'Sangat kuat'
+            label = 'Estimasi: tinggi (tetap jaga kerahasiaan)'
             color_key = 'success'
         elif variety >= 3 or length >= 14:
             score = 3
-            label = 'Kuat'
+            label = 'Estimasi: baik'
             color_key = 'success'
         else:
             score = 2
-            label = 'Cukup (tambahkan variasi karakter)'
+            label = 'Estimasi: cukup (tambah variasi karakter)'
             color_key = 'warning'
 
     checks: List[Tuple[str, bool]] = [

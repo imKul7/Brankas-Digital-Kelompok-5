@@ -21,8 +21,15 @@ from ui.components import (
     DocumentTable,
     PasswordField,
     StatCard,
+    ThemeToggleButton,
 )
-from ui.motion import AnimatedLockIcon, TimerRegistry, ToastManager
+from ui.motion import (
+    AmbientBackdrop,
+    AnimatedLockIcon,
+    TimerRegistry,
+    ToastManager,
+    VaultBrandLogo,
+)
 from ui.theme import (
     FONT_UI,
     estimate_password_strength,
@@ -240,16 +247,7 @@ class App:
         left = ctk.CTkFrame(header, fg_color='transparent')
         left.pack(side='left', padx=24, pady=10)
 
-        brand_mark = ctk.CTkLabel(
-            left,
-            text='K5',
-            width=36,
-            height=36,
-            corner_radius=9,
-            fg_color=p['primary'],
-            text_color='#FFFFFF',
-            font=(FONT_UI, 13, 'bold'),
-        )
+        brand_mark = VaultBrandLogo(left, p, size=40)
         brand_mark.pack(side='left', padx=(0, 12))
 
         titles = ctk.CTkFrame(left, fg_color='transparent')
@@ -302,17 +300,10 @@ class App:
             command=self.toggle_reduce_motion,
         ).pack(side='left', padx=(0, 8))
 
-        theme_text = 'Mode Terang' if self.theme_mode == 'dark' else 'Mode Gelap'
-        ctk.CTkButton(
+        ThemeToggleButton(
             right,
-            text=theme_text,
-            height=32,
-            width=106,
-            corner_radius=8,
-            fg_color=p['header_btn_bg'],
-            hover_color=p['header_btn_hover'],
-            text_color=p['header_fg'],
-            font=(FONT_UI, 11, 'bold'),
+            palette=p,
+            mode=self.theme_mode,
             command=self.toggle_theme,
         ).pack(side='left')
 
@@ -350,25 +341,22 @@ class App:
         p = self.palette
         setup = not self.vault.initialized
 
-        # Centering container that handles small windows cleanly
-        center_wrap = ctk.CTkFrame(body, fg_color='transparent')
-        center_wrap.pack(fill='both', expand=True)
-        center_wrap.grid_rowconfigure(0, weight=1)
-        center_wrap.grid_rowconfigure(2, weight=1)
-        center_wrap.grid_columnconfigure(0, weight=1)
+        # Subtle ambient lighting backdrop behind auth card (zero CPU loop)
+        backdrop = AmbientBackdrop(body, p, reduce_motion=self.reduce_motion)
+        backdrop.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
 
         card = ctk.CTkFrame(
-            center_wrap,
+            body,
             fg_color=p['surface'],
             border_color=p['border'],
             border_width=1,
             corner_radius=16,
             width=476,
         )
-        card.grid(row=1, column=0, padx=24, pady=12)
+        card.place(relx=0.5, rely=0.5, anchor='center')
 
         inner = ctk.CTkFrame(card, fg_color='transparent', width=412)
-        inner.pack(padx=32, pady=28)
+        inner.pack(padx=30, pady=22)
 
         # Lock icon + title header
         icon_row = ctk.CTkFrame(inner, fg_color='transparent')
@@ -564,18 +552,20 @@ class App:
         self._timers.after(25, lambda: self.pw_field.focus_input() if self.pw_field and self.pw_field.winfo_exists() else None)
 
     def _clear_auth_error(self, _value: str = '') -> None:
-        if self.auth_error_frame is not None and self.auth_error_frame.winfo_ismapped():
+        if self.auth_error_frame is not None and self.auth_error_frame.winfo_manager() == 'pack':
             self.auth_error_frame.pack_forget()
         if self.pw_field is not None:
             self.pw_field.set_error(False)
         if self.confirm_field is not None:
             self.confirm_field.set_error(False)
+        if self.lock_icon is not None and self.lock_icon._state == 'error':
+            self.lock_icon.set_state('locked')
 
     def _show_auth_error(self, message: str, confirm_only: bool = False) -> None:
         if self.auth_error_frame is None or self.auth_error_label is None:
             return
         self.auth_error_label.configure(text=f'✕  {message}')
-        if not self.auth_error_frame.winfo_ismapped():
+        if self.auth_error_frame.winfo_manager() != 'pack':
             self.auth_error_frame.pack(fill='x', pady=(0, 10), before=self.pw_field.master.winfo_children()[2])
         if self.pw_field is not None and not confirm_only:
             self.pw_field.set_error(True)
@@ -726,9 +716,9 @@ class App:
 
         lock_btn = ctk.CTkButton(
             top_row,
-            text='Kunci Brankas',
+            text='⛨  Kunci Brankas',
             height=38,
-            width=136,
+            width=146,
             corner_radius=9,
             fg_color=p['danger_bg'],
             hover_color=p['danger_border'],
@@ -744,13 +734,22 @@ class App:
         for col in range(4):
             stats_row.grid_columnconfigure(col, weight=1, uniform='stats')
 
-        self.stat_total = StatCard(stats_row, p, 'TOTAL DOKUMEN', '0', 'Berkas .k5vault lokal', 'ink')
+        self.stat_total = StatCard(
+            stats_row, p, 'TOTAL DOKUMEN', '0', 'Berkas .k5vault lokal', 'ink',
+            timers=self._timers, reduce_motion=self.reduce_motion,
+        )
         self.stat_total.grid(row=0, column=0, sticky='ew', padx=(0, 10))
 
-        self.stat_valid = StatCard(stats_row, p, 'DOKUMEN VALID', '0', 'Integritas tag terverifikasi', 'success', '✓')
+        self.stat_valid = StatCard(
+            stats_row, p, 'DOKUMEN VALID', '0', 'Integritas tag terverifikasi', 'success', '✓',
+            timers=self._timers, reduce_motion=self.reduce_motion,
+        )
         self.stat_valid.grid(row=0, column=1, sticky='ew', padx=(0, 10))
 
-        self.stat_bad = StatCard(stats_row, p, 'GAGAL VERIFIKASI', '0', 'Tidak ada anomali', 'muted', '!')
+        self.stat_bad = StatCard(
+            stats_row, p, 'GAGAL VERIFIKASI', '0', 'Tidak ada anomali', 'muted', '!',
+            timers=self._timers, reduce_motion=self.reduce_motion,
+        )
         self.stat_bad.grid(row=0, column=2, sticky='ew', padx=(0, 10))
 
         state_txt = 'Terbuka' if self.vault.unlocked else 'Terkunci'
@@ -759,6 +758,7 @@ class App:
             'Sesi aktif • Auto-lock 5 mnt' if self.vault.unlocked else 'Terkunci',
             'success' if self.vault.unlocked else 'muted',
             '●',
+            timers=self._timers, reduce_motion=self.reduce_motion,
         )
         self.stat_state.grid(row=0, column=3, sticky='ew')
 
@@ -777,7 +777,7 @@ class App:
 
         btn_add = ctk.CTkButton(
             toolbar,
-            text='+ Tambah Dokumen',
+            text='+  Tambah Dokumen',
             height=36,
             corner_radius=9,
             fg_color=p['primary'],
@@ -790,7 +790,7 @@ class App:
 
         btn_export = ctk.CTkButton(
             toolbar,
-            text='Buka / Simpan Salinan',
+            text='↗  Buka / Simpan Salinan',
             height=36,
             corner_radius=9,
             fg_color=p['secondary_bg'],
@@ -803,7 +803,7 @@ class App:
 
         btn_cipher = ctk.CTkButton(
             toolbar,
-            text='Lihat Ciphertext',
+            text='#  Lihat Ciphertext',
             height=36,
             corner_radius=9,
             fg_color=p['secondary_bg'],
@@ -816,7 +816,7 @@ class App:
 
         btn_backup = ctk.CTkButton(
             toolbar,
-            text='Cadangkan',
+            text='↓  Cadangkan',
             height=36,
             corner_radius=9,
             fg_color=p['secondary_bg'],
@@ -829,9 +829,9 @@ class App:
 
         btn_refresh = ctk.CTkButton(
             toolbar,
-            text='Muat Ulang',
+            text='↔  Muat Ulang',
             height=36,
-            width=96,
+            width=110,
             corner_radius=9,
             fg_color=p['secondary_bg'],
             hover_color=p['secondary_hover'],
@@ -851,7 +851,7 @@ class App:
             search_wrap,
             placeholder_text='Cari dokumen...',
             placeholder_text_color=p['muted'],
-            width=220,
+            width=190,
             height=36,
             corner_radius=9,
             fg_color=p['input_bg'],
@@ -923,12 +923,12 @@ class App:
         bad = total - good
 
         if self.stat_total is not None:
-            self.stat_total.update_metric(str(total), f'{total} berkas .k5vault tersimpan')
+            self.stat_total.animate_count(total, f'{total} berkas .k5vault tersimpan')
         if self.stat_valid is not None:
-            self.stat_valid.update_metric(str(good), 'Integritas AES-GCM terverifikasi', 'success')
+            self.stat_valid.animate_count(good, 'Integritas AES-GCM terverifikasi', 'success')
         if self.stat_bad is not None:
-            self.stat_bad.update_metric(
-                str(bad),
+            self.stat_bad.animate_count(
+                bad,
                 'Periksa berkas yang dimodifikasi' if bad > 0 else 'Tidak ada berkas rusak',
                 'danger' if bad > 0 else 'muted',
             )
@@ -1133,9 +1133,15 @@ class App:
             blob = read_bounded(p, MAX_BLOB)
             sample = blob[HEADER.size:HEADER.size + 128]
             hex_lines = [
-                f'{i:04x}  |  ' + ' '.join(f'{b:02x}' for b in sample[i:i + 16])
-                for i in range(0, len(sample), 16)
+                'OFFSET  |  00 01 02 03 04 05 06 07   08 09 0A 0B 0C 0D 0E 0F  |  ASCII',
+                '--------+-----------------------------------------------------+------------------',
             ]
+            for i in range(0, len(sample), 16):
+                chunk = sample[i:i + 16]
+                left_hex = ' '.join(f'{b:02x}' for b in chunk[:8]).ljust(23)
+                right_hex = ' '.join(f'{b:02x}' for b in chunk[8:]).ljust(23)
+                ascii_col = ''.join(chr(b) if 32 <= b <= 126 else '.' for b in chunk)
+                hex_lines.append(f'0x{i:04x}  |  {left_hex}   {right_hex}  |  {ascii_col}')
             CiphertextModal(
                 self.root,
                 palette=self.palette,

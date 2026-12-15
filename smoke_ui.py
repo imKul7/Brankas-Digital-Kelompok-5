@@ -128,11 +128,14 @@ def run_smoke() -> None:
             pump_until(root, lambda: not app.is_busy and out.is_file())
         assert out.read_bytes() == src.read_bytes()
 
-        # 7. Ciphertext modal
+        # 7. Ciphertext modal (capture polished hex+ASCII viewer screenshot)
         app.cipher()
-        root.update()
+        for _ in range(12):
+            root.update()
+            time.sleep(0.03)
         modals = [w for w in root.winfo_children() if isinstance(w, ctk.CTkToplevel)]
         assert len(modals) == 1
+        grab_window(modals[0], shot_dir / 'Brankas_v2_Ciphertext_Dark.png')
         modals[0].destroy()
         root.update()
 
@@ -145,7 +148,7 @@ def run_smoke() -> None:
             names = z.namelist()
             assert len(names) == 3 and 'vault.keycheck' in names
 
-        # 9. Lock + Unlock screen screenshot + wrong password + right password
+        # 9. Lock + Unlock screen screenshot (Light & Dark) + wrong password + right password
         app.lock()
         root.update()
         assert not app.vault.unlocked
@@ -153,10 +156,15 @@ def run_smoke() -> None:
         root.update()
         grab_window(root, shot_dir / 'Brankas_v2_Login_Light.png')
 
+        app.set_theme('dark')
+        root.update()
+        grab_window(root, shot_dir / 'Brankas_v2_Login_Dark.png')
+
         app.pw_field.set('Password-salah-123')
         app._submit_auth()
-        pump_until(root, lambda: not app.is_busy and app.auth_error_frame.winfo_ismapped())
+        pump_until(root, lambda: not app.is_busy and app.auth_error_frame.winfo_manager() == 'pack')
         assert not app.vault.unlocked
+        assert app.lock_icon._state == 'error'
 
         app.pw_field.set(pw)
         app._submit_auth()
@@ -170,11 +178,14 @@ def run_smoke() -> None:
         app.refresh()
         pump_until(root, lambda: not app.is_busy and any(not it['valid'] for it in app.table.visible_items))
 
-        # 11. Window resize & reduce motion test
+        # 11. Window resize, DPI scaling (125% & 150%), & reduce motion test
         app.toggle_reduce_motion()
         assert app.reduce_motion is True
-        for geom in ('840x600+40+30', '1366x768+20+20', '1120x720+40+30'):
+        for geom in ('840x600+40+30', '960x620+40+30', '1366x768+20+20', '1120x720+40+30'):
             root.geometry(geom)
+            root.update()
+        for scale in (1.25, 1.5, 1.0):
+            ctk.set_widget_scaling(scale)
             root.update()
 
         # 12. Verify prefs file never contains password

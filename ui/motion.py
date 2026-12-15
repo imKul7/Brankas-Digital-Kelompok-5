@@ -279,14 +279,139 @@ class AnimatedLockIcon(tk.Canvas):
         self.create_polygon(pts, smooth=True, **kw)
 
 
+class VaultBrandLogo(tk.Canvas):
+    """Original Brankas Digital shield + padlock + K5 vector emblem."""
+
+    def __init__(self, parent: tk.Misc, palette: Dict[str, str], size: int = 42) -> None:
+        super().__init__(
+            parent,
+            width=size,
+            height=size,
+            bg=palette['header_bg'],
+            highlightthickness=0,
+            bd=0,
+        )
+        self._size = size
+        self._draw(palette)
+
+    def _draw(self, p: Dict[str, str]) -> None:
+        self.delete('all')
+        s = self._size
+        # Shield polygon
+        shield = [
+            s * 0.50, s * 0.06,
+            s * 0.88, s * 0.20,
+            s * 0.86, s * 0.56,
+            s * 0.72, s * 0.80,
+            s * 0.50, s * 0.94,
+            s * 0.28, s * 0.80,
+            s * 0.14, s * 0.56,
+            s * 0.12, s * 0.20,
+        ]
+        self.create_polygon(
+            shield,
+            fill=p['primary'],
+            outline=lerp_hex(p['primary'], '#FFFFFF', 0.35),
+            width=1.5,
+            smooth=False,
+        )
+        # Subtle inner shield highlight
+        inner = [
+            s * 0.50, s * 0.13,
+            s * 0.80, s * 0.24,
+            s * 0.78, s * 0.54,
+            s * 0.67, s * 0.74,
+            s * 0.50, s * 0.86,
+            s * 0.33, s * 0.74,
+            s * 0.22, s * 0.54,
+            s * 0.20, s * 0.24,
+        ]
+        self.create_polygon(
+            inner,
+            fill=lerp_hex(p['primary'], '#0F172A', 0.18),
+            outline='',
+        )
+        # Padlock shackle inside shield
+        cx, cy = s * 0.50, s * 0.52
+        self.create_arc(
+            cx - s * 0.12, cy - s * 0.24, cx + s * 0.12, cy - s * 0.02,
+            start=0, extent=180, style='arc', outline='#FFFFFF', width=2.2,
+        )
+        self.create_line(cx - s * 0.12, cy - s * 0.13, cx - s * 0.12, cy - s * 0.04, fill='#FFFFFF', width=2.2)
+        self.create_line(cx + s * 0.12, cy - s * 0.13, cx + s * 0.12, cy - s * 0.04, fill='#FFFFFF', width=2.2)
+        # Padlock body
+        self.create_rectangle(
+            cx - s * 0.17, cy - s * 0.05, cx + s * 0.17, cy + s * 0.18,
+            fill='#FFFFFF', outline='',
+        )
+        # Micro K5 mark inside padlock body
+        self.create_text(
+            cx, cy + s * 0.065,
+            text='5',
+            fill=p['primary'],
+            font=(FONT_UI, max(8, int(s * 0.20)), 'bold'),
+        )
+
+
+class AmbientBackdrop(tk.Canvas):
+    """Ultra-subtle static ambient lighting canvas for auth screen (zero CPU loop)."""
+
+    def __init__(self, parent: tk.Misc, palette: Dict[str, str], reduce_motion: bool = False) -> None:
+        super().__init__(parent, bg=palette['bg'], highlightthickness=0, bd=0)
+        self._palette = palette
+        self._reduce_motion = reduce_motion
+        self._last_size = (0, 0)
+        self.bind('<Configure>', self._on_resize)
+
+    def _on_resize(self, event) -> None:
+        w, h = event.width, event.height
+        if w < 10 or h < 10 or (w, h) == self._last_size:
+            return
+        self._last_size = (w, h)
+        self._draw(w, h)
+
+    def _draw(self, w: int, h: int) -> None:
+        self.delete('all')
+        p = self._palette
+        bg = p['bg']
+        is_dark = p['mode'] == 'dark'
+        # Soft radial-like layered halos (very restrained alpha, zero neon)
+        primary_tint = '#3B82F6' if is_dark else '#2563EB'
+        secondary_tint = '#0EA5E9' if is_dark else '#1D4ED8'
+
+        # Top-left soft halo behind card
+        cx1, cy1 = w * 0.34, h * 0.36
+        steps = 4 if self._reduce_motion else 6
+        max_r1 = min(w, h) * 0.56
+        peak1 = 0.095 if is_dark else 0.055
+        for i in range(steps, 0, -1):
+            frac = i / steps
+            r = max_r1 * frac
+            alpha = peak1 * (1.0 - frac * 0.72)
+            col = lerp_hex(bg, primary_tint, alpha)
+            self.create_oval(cx1 - r, cy1 - r * 0.78, cx1 + r, cy1 + r * 0.78, fill=col, outline='')
+
+        # Bottom-right subtle counterbalance halo
+        cx2, cy2 = w * 0.68, h * 0.68
+        max_r2 = min(w, h) * 0.44
+        peak2 = 0.065 if is_dark else 0.038
+        for i in range(steps, 0, -1):
+            frac = i / steps
+            r = max_r2 * frac
+            alpha = peak2 * (1.0 - frac * 0.75)
+            col = lerp_hex(bg, secondary_tint, alpha)
+            self.create_oval(cx2 - r, cy2 - r * 0.72, cx2 + r, cy2 + r * 0.72, fill=col, outline='')
+
+
 class ToastManager:
-    """Non-blocking floating toast notifications with slide-in transition."""
+    """Non-blocking floating toast notifications with top-right anchor and duration bar."""
 
     def __init__(self, root: tk.Misc, timers: TimerRegistry) -> None:
         self._root = root
         self._timers = timers
         self._frame: Optional[ctk.CTkFrame] = None
         self._dismiss_tid: Optional[str] = None
+        self._progress_tid: Optional[str] = None
         self._palette: Dict[str, str] = {}
         self._reduce_motion = False
 
@@ -296,7 +421,9 @@ class ToastManager:
 
     def clear(self) -> None:
         self._timers.cancel(self._dismiss_tid)
+        self._timers.cancel(self._progress_tid)
         self._dismiss_tid = None
+        self._progress_tid = None
         if self._frame is not None:
             try:
                 if self._frame.winfo_exists():
@@ -336,7 +463,7 @@ class ToastManager:
         self._frame = frame
 
         inner = ctk.CTkFrame(frame, fg_color='transparent')
-        inner.pack(fill='both', expand=True, padx=14, pady=10)
+        inner.pack(fill='both', expand=True, padx=14, pady=(10, 8))
 
         badge = ctk.CTkLabel(
             inner,
@@ -370,7 +497,7 @@ class ToastManager:
                 font=(FONT_UI, 11),
                 anchor='w',
                 justify='left',
-                wraplength=310,
+                wraplength=300,
             ).pack(anchor='w', pady=(2, 0))
 
         close_btn = ctk.CTkButton(
@@ -387,15 +514,43 @@ class ToastManager:
         )
         close_btn.pack(side='right', anchor='n', padx=(8, 0))
 
-        # Slide up smoothly from y=-4 to y=-24
+        # Duration indicator bar at bottom of toast
+        bar = ctk.CTkProgressBar(
+            frame,
+            height=3,
+            corner_radius=2,
+            fg_color=p['border'],
+            progress_color=accent,
+        )
+        bar.set(1.0)
+        bar.pack(fill='x', padx=10, pady=(0, 6))
+
+        # Anchor top-right below header (y=74) so bottom footer/notes are never covered
         def _slide(progress: float) -> None:
             if not frame.winfo_exists():
                 return
-            y_off = -4 - int(round(20 * progress))
-            frame.place(relx=1.0, rely=1.0, anchor='se', x=-20, y=y_off)
+            y_pos = 58 + int(round(16 * progress))
+            frame.place(relx=1.0, rely=0.0, anchor='ne', x=-20, y=y_pos)
             frame.lift()
 
         animate_value(self._timers, 180, _slide, reduce_motion=self._reduce_motion)
 
         if duration_ms > 0:
+            if not self._reduce_motion:
+                start_t = time.perf_counter()
+                dur_s = duration_ms / 1000.0
+
+                def _tick_bar() -> None:
+                    if self._frame is not frame or not frame.winfo_exists():
+                        return
+                    rem = max(0.0, 1.0 - (time.perf_counter() - start_t) / dur_s)
+                    try:
+                        bar.set(rem)
+                    except tk.TclError:
+                        return
+                    if rem > 0.0:
+                        self._progress_tid = self._timers.after(45, _tick_bar)
+
+                self._progress_tid = self._timers.after(45, _tick_bar)
+
             self._dismiss_tid = self._timers.after(duration_ms, self.clear)

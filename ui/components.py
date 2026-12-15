@@ -11,6 +11,86 @@ from ui.motion import TimerRegistry, animate_border, animate_value
 from ui.theme import FONT_MONO, FONT_UI
 
 
+class ThemeToggleButton(ctk.CTkFrame):
+    """Header theme toggle with crisp vector sun/moon icon and hover feedback."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        palette: Dict[str, str],
+        mode: str,
+        command: Callable[[], None],
+    ) -> None:
+        super().__init__(
+            parent,
+            fg_color=palette['header_btn_bg'],
+            border_color=palette['header_btn_hover'],
+            border_width=1,
+            corner_radius=9,
+            height=32,
+            cursor='hand2',
+        )
+        self._palette = palette
+        self._mode = mode
+        self._command = command
+
+        self._canvas = tk.Canvas(
+            self,
+            width=18,
+            height=18,
+            bg=palette['header_btn_bg'],
+            highlightthickness=0,
+            bd=0,
+            cursor='hand2',
+        )
+        self._canvas.pack(side='left', padx=(10, 5), pady=6)
+
+        self._label = ctk.CTkLabel(
+            self,
+            text='Terang' if mode == 'dark' else 'Gelap',
+            text_color=palette['header_fg'],
+            font=(FONT_UI, 11, 'bold'),
+            cursor='hand2',
+        )
+        self._label.pack(side='left', padx=(0, 10), pady=4)
+
+        self._draw_icon(palette['header_btn_bg'])
+
+        for w in (self, self._canvas, self._label):
+            w.bind('<Button-1>', lambda _e: self._command())
+            w.bind('<Enter>', self._on_enter)
+            w.bind('<Leave>', self._on_leave)
+
+    def _draw_icon(self, bg_hex: str) -> None:
+        c = self._canvas
+        c.configure(bg=bg_hex)
+        c.delete('all')
+        if self._mode == 'dark':
+            # Sun icon (switch to Light mode)
+            sun = '#FBBF24'
+            c.create_oval(5, 5, 13, 13, fill=sun, outline='')
+            for x0, y0, x1, y1 in (
+                (9, 1, 9, 3), (9, 15, 9, 17), (1, 9, 3, 9), (15, 9, 17, 9),
+                (3, 3, 4.5, 4.5), (13.5, 13.5, 15, 15), (13.5, 4.5, 15, 3), (3, 15, 4.5, 13.5),
+            ):
+                c.create_line(x0, y0, x1, y1, fill=sun, width=1.6, capstyle='round')
+        else:
+            # Crescent moon icon (switch to Dark mode)
+            moon = '#E2E8F0'
+            c.create_oval(3, 3, 15, 15, fill=moon, outline='')
+            c.create_oval(7, 2, 16, 11, fill=bg_hex, outline='')
+
+    def _on_enter(self, _e=None) -> None:
+        hov = self._palette['header_btn_hover']
+        self.configure(fg_color=hov)
+        self._draw_icon(hov)
+
+    def _on_leave(self, _e=None) -> None:
+        base = self._palette['header_btn_bg']
+        self.configure(fg_color=base)
+        self._draw_icon(base)
+
+
 class PasswordField(ctk.CTkFrame):
     """Modern password input with smooth focus border animation and show/hide toggle."""
 
@@ -61,8 +141,8 @@ class PasswordField(ctk.CTkFrame):
 
         self.toggle_btn = ctk.CTkButton(
             self,
-            text='Lihat',
-            width=66,
+            text='◉ Lihat',
+            width=84,
             height=30,
             corner_radius=7,
             fg_color=palette['secondary_bg'],
@@ -75,6 +155,8 @@ class PasswordField(ctk.CTkFrame):
 
         self.entry.bind('<FocusIn>', self._on_focus_in, add='+')
         self.entry.bind('<FocusOut>', self._on_focus_out, add='+')
+        self.bind('<Enter>', self._on_hover_in, add='+')
+        self.bind('<Leave>', self._on_hover_out, add='+')
         if on_submit:
             self.entry.bind('<Return>', lambda _e: on_submit(), add='+')
 
@@ -102,7 +184,7 @@ class PasswordField(ctk.CTkFrame):
     def toggle_visibility(self) -> None:
         self._visible = not self._visible
         self.entry.configure(show='' if self._visible else '•')
-        self.toggle_btn.configure(text='Sembunyi' if self._visible else 'Lihat')
+        self.toggle_btn.configure(text='⊘ Sembunyi' if self._visible else '◉ Lihat')
 
     def set_error(self, has_error: bool) -> None:
         self._has_error = has_error
@@ -110,6 +192,14 @@ class PasswordField(ctk.CTkFrame):
             self._palette['input_focus'] if self._focused else self._palette['input_border']
         )
         self.configure(border_color=target)
+
+    def _on_hover_in(self, _event=None) -> None:
+        if not self._focused and not self._has_error:
+            self.configure(border_color=self._palette['border_strong'])
+
+    def _on_hover_out(self, _event=None) -> None:
+        if not self._focused and not self._has_error:
+            self.configure(border_color=self._palette['input_border'])
 
     def _on_focus_in(self, _event=None) -> None:
         self._focused = True
@@ -125,7 +215,7 @@ class PasswordField(ctk.CTkFrame):
 
 
 class StatCard(ctk.CTkFrame):
-    """Minimalist security metric summary card."""
+    """Minimalist security metric summary card with subtle hover & animated counter."""
 
     def __init__(
         self,
@@ -136,6 +226,8 @@ class StatCard(ctk.CTkFrame):
         subtitle: str = '',
         accent_key: str = 'ink',
         badge_text: str = '',
+        timers: Optional[TimerRegistry] = None,
+        reduce_motion: bool = False,
     ) -> None:
         super().__init__(
             parent,
@@ -146,6 +238,9 @@ class StatCard(ctk.CTkFrame):
         )
         self._palette = palette
         self._accent_key = accent_key
+        self._timers = timers
+        self._reduce_motion = reduce_motion
+        self._current_int: int = int(value) if value.isdigit() else 0
 
         inner = ctk.CTkFrame(self, fg_color='transparent')
         inner.pack(fill='both', expand=True, padx=16, pady=13)
@@ -190,6 +285,22 @@ class StatCard(ctk.CTkFrame):
         )
         self.sub_lbl.pack(anchor='w', pady=(2, 0))
 
+        for w in (self, inner, top, self.label_lbl, self.badge_lbl, self.value_lbl, self.sub_lbl):
+            w.bind('<Enter>', self._on_enter, add='+')
+            w.bind('<Leave>', self._on_leave, add='+')
+
+    def _on_enter(self, _e=None) -> None:
+        if self._timers and not self._reduce_motion:
+            animate_border(self._timers, self, self._palette['border'], self._palette['border_strong'], 130, False)
+        else:
+            self.configure(border_color=self._palette['border_strong'])
+
+    def _on_leave(self, _e=None) -> None:
+        if self._timers and not self._reduce_motion:
+            animate_border(self._timers, self, self._palette['border_strong'], self._palette['border'], 130, False)
+        else:
+            self.configure(border_color=self._palette['border'])
+
     def update_metric(self, value: str, subtitle: str = '', accent_key: Optional[str] = None, badge_text: Optional[str] = None) -> None:
         if accent_key:
             self._accent_key = accent_key
@@ -198,6 +309,32 @@ class StatCard(ctk.CTkFrame):
         self.sub_lbl.configure(text=subtitle)
         if badge_text is not None:
             self.badge_lbl.configure(text=badge_text, text_color=color)
+
+    def animate_count(
+        self,
+        target: int,
+        subtitle: str = '',
+        accent_key: Optional[str] = None,
+    ) -> None:
+        """Animate integer metric strictly from previous actual value to new actual value."""
+        if accent_key:
+            self._accent_key = accent_key
+        color = self._palette[self._accent_key]
+        self.sub_lbl.configure(text=subtitle)
+        start_val = self._current_int
+        self._current_int = target
+
+        if self._reduce_motion or self._timers is None or start_val == target:
+            self.value_lbl.configure(text=str(target), text_color=color)
+            return
+
+        def _frame(p: float) -> None:
+            if not self.winfo_exists():
+                return
+            val = int(round(start_val + (target - start_val) * p))
+            self.value_lbl.configure(text=str(val), text_color=color)
+
+        animate_value(self._timers, 220, _frame, reduce_motion=self._reduce_motion)
 
 
 class DocumentTable(ctk.CTkFrame):
@@ -475,7 +612,17 @@ class DocumentTable(ctk.CTkFrame):
         display_name = raw_name if len(raw_name) <= 58 else raw_name[:55] + '...'
 
         name_wrap = ctk.CTkFrame(row, fg_color='transparent')
-        name_wrap.grid(row=0, column=0, sticky='ew', padx=(12, 8), pady=6)
+        name_wrap.grid(row=0, column=0, sticky='ew', padx=(8, 8), pady=6)
+
+        accent_bar = ctk.CTkFrame(
+            name_wrap,
+            width=3,
+            height=24,
+            corner_radius=2,
+            fg_color=p['surface'],
+        )
+        accent_bar.pack(side='left', padx=(0, 8))
+        row._accent_bar = accent_bar  # type: ignore[attr-defined]
 
         ext = Path(raw_name).suffix.upper().lstrip('.')[:4] if valid else 'ERR'
         ext_badge = ctk.CTkLabel(
@@ -485,7 +632,7 @@ class DocumentTable(ctk.CTkFrame):
             height=24,
             corner_radius=6,
             fg_color=p['primary_soft'] if valid else p['danger_bg'],
-            text_color=p['primary'] if valid else p['danger'],
+            text_color=p['badge_info_fg'] if valid else p['danger'],
             font=(FONT_MONO, 9, 'bold'),
         )
         ext_badge.pack(side='left', padx=(0, 10))
@@ -535,12 +682,14 @@ class DocumentTable(ctk.CTkFrame):
         def _on_enter(_e=None) -> None:
             if self._selected_id != item_id:
                 row.configure(fg_color=p['surface_hover'], border_color=p['surface_hover'])
+                accent_bar.configure(fg_color=p['surface_hover'])
 
         def _on_leave(_e=None) -> None:
             if self._selected_id != item_id:
                 row.configure(fg_color=p['surface'], border_color=p['surface'])
+                accent_bar.configure(fg_color=p['surface'])
 
-        for w in (row, name_wrap, ext_badge, name_lbl, size_lbl, badge_wrap, status_pill):
+        for w in (row, name_wrap, accent_bar, ext_badge, name_lbl, size_lbl, badge_wrap, status_pill):
             w.bind('<Button-1>', _on_click)
             w.bind('<Double-Button-1>', _on_dbl)
             w.bind('<Enter>', _on_enter)
@@ -556,6 +705,9 @@ class DocumentTable(ctk.CTkFrame):
                 fg_color=p['surface_selected'] if is_sel else p['surface'],
                 border_color=p['primary'] if is_sel else p['surface'],
             )
+            bar = getattr(row, '_accent_bar', None)
+            if bar is not None:
+                bar.configure(fg_color=p['primary'] if is_sel else p['surface'])
 
 
 class CiphertextModal(ctk.CTkToplevel):
@@ -573,8 +725,8 @@ class CiphertextModal(ctk.CTkToplevel):
     ) -> None:
         super().__init__(parent)
         self.title('Pratinjau Ciphertext — AES-256-GCM')
-        self.geometry('680x400')
-        self.minsize(560, 340)
+        self.geometry('760x430')
+        self.minsize(620, 360)
         self.configure(fg_color=palette['bg'])
         self.transient(parent)
         self._timers = timers
